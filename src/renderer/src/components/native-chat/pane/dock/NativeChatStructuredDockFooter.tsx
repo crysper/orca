@@ -5,6 +5,7 @@ import type { NativeChatComposerHandle } from '../../composer/native-chat-compos
 import { NativeChatInstallSlot } from '../../host-access/NativeChatInstallSlot'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import { NativeChatDockStandaloneJoinedCardSlot } from './native-chat-dock-joined-card'
+import { NativeChatSecretCardHost } from '@/components/fork/NativeChatSecretCard'
 
 type ComposerProps = Parameters<typeof NativeChatComposer>[0]
 
@@ -40,6 +41,7 @@ export function NativeChatStructuredDockFooter({
   return (
     <>
       <NativeChatDockStandaloneJoinedCardSlot />
+      <NativeChatSecretCardHost sessionId={pane.sessionId} target={pane.target} />
       {composerShown && <NativeChatInstallSlot install={install} inCard={setupFailedInCard} />}
       {composerShown ? (
         <NativeChatComposer

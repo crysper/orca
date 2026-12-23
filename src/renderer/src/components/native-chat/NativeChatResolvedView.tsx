@@ -53,6 +53,7 @@ import { useRecheckNativeChatFileLinksWhenTurnEnds } from './links/actions/use-n
 import { useNativeChatLocalCommandAnswer } from './session/options/terminal/use-native-chat-local-command-answer'
 import { useNativeChatImageRuntimeContext } from './media/images/native-chat-image-runtime-context'
 import { appStoreActions } from '@/store/actions'
+import { NativeChatSecretCardHost } from '@/components/fork/NativeChatSecretCard'
 
 export function NativeChatResolvedView({
   paneKey,
@@ -344,6 +345,14 @@ export function NativeChatResolvedView({
             <NativeChatPromptStrip card={collapsedCard} onExpand={promptCardPresentation.expand} />
           ) : null}
           <NativeChatComposerTrayStack />
+          <NativeChatSecretCardHost
+            sessionId={sessionId}
+            target={
+              runtimeEnvironmentId
+                ? { kind: 'environment', environmentId: runtimeEnvironmentId }
+                : { kind: 'local' }
+            }
+          />
           {/* Honor mobile PTY ownership; retain the hidden composer’s state but detach its ref from typing, paste and focus routes. */}
           <div
             data-native-chat-dock-contents
