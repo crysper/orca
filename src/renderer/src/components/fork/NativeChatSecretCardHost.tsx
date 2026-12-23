@@ -111,16 +111,18 @@ export function NativeChatSecretCardHost({
   }
 
   return (
-    <div data-native-chat-dock-contents className="space-y-2 px-3 pb-2">
-      {visiblePrompts.map((prompt) => (
-        <NativeChatSecretCard
-          key={prompt.requestId}
-          prompt={prompt}
-          onSubmit={handleSubmit}
-          onCancel={handleCancel}
-          onDismiss={handleDismiss}
-        />
-      ))}
+    <div data-native-chat-dock-contents className="shrink-0 bg-chat-pane px-3 pt-2 sm:px-4">
+      <div className="mx-auto w-full max-w-(--chat-content-max-width) space-y-2">
+        {visiblePrompts.map((prompt) => (
+          <NativeChatSecretCard
+            key={prompt.requestId}
+            prompt={prompt}
+            onSubmit={handleSubmit}
+            onCancel={handleCancel}
+            onDismiss={handleDismiss}
+          />
+        ))}
+      </div>
     </div>
   )
 }

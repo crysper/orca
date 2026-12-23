@@ -153,20 +153,24 @@ export function NativeChatInlineDecisionCard({
           'cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
         )
     )
-    return openItem ? (
-      <button
-        type="button"
-        data-bot-needs-you=""
-        data-bot-needs-you-state="resolved"
-        aria-label={`${statusLabel}: ${view.questionLine}`}
-        className={rowClass}
-        onClick={openItem}
-      >
-        {content}
-      </button>
-    ) : (
-      <div data-bot-needs-you="" data-bot-needs-you-state="resolved" className={rowClass}>
-        {content}
+    return (
+      <div className="mx-auto w-full max-w-(--chat-content-max-width)">
+        {openItem ? (
+          <button
+            type="button"
+            data-bot-needs-you=""
+            data-bot-needs-you-state="resolved"
+            aria-label={`${statusLabel}: ${view.questionLine}`}
+            className={rowClass}
+            onClick={openItem}
+          >
+            {content}
+          </button>
+        ) : (
+          <div data-bot-needs-you="" data-bot-needs-you-state="resolved" className={rowClass}>
+            {content}
+          </div>
+        )}
       </div>
     )
   }
@@ -206,7 +210,7 @@ export function NativeChatInlineDecisionCard({
       role="group"
       aria-label={`${statusLabel}: ${view.questionLine}`}
       onKeyDown={handleCardKeyDown}
-      className="w-full min-w-0 rounded-xl border border-border [--card:color-mix(in_srgb,var(--chat-source-foreground)_var(--chat-user-mix),var(--chat-canvas))] [--muted:color-mix(in_srgb,var(--chat-source-foreground)_7%,var(--card))] bg-card text-sm text-card-foreground shadow-xs"
+      className="mx-auto w-full min-w-0 max-w-(--chat-content-max-width) rounded-xl border border-border [--card:color-mix(in_srgb,var(--chat-source-foreground)_var(--chat-user-mix),var(--chat-canvas))] [--muted:color-mix(in_srgb,var(--chat-source-foreground)_7%,var(--card))] bg-card text-sm text-card-foreground shadow-xs"
     >
       {openItem ? (
         <button

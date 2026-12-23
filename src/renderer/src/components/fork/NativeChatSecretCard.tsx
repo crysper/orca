@@ -49,7 +49,7 @@ function SecretSettledPill({
     <div
       role="status"
       data-secret-prompt-pill={prompt.status}
-      className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground shadow-xs"
+      className="mx-auto flex w-full max-w-(--chat-content-max-width) items-center gap-2 rounded-lg border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground shadow-xs"
     >
       {prompt.status === 'submitted' ? (
         <Check className="size-3.5 shrink-0 text-status-success" aria-hidden />
@@ -166,7 +166,12 @@ export function NativeChatSecretCard({
   }
 
   return (
-    <form onSubmit={handleSubmit} autoComplete="off" data-secret-prompt-card={prompt.requestId}>
+    <form
+      onSubmit={handleSubmit}
+      autoComplete="off"
+      data-secret-prompt-card={prompt.requestId}
+      className="mx-auto w-full max-w-(--chat-content-max-width)"
+    >
       <NativeChatCardFrame
         avatar={
           <div className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
