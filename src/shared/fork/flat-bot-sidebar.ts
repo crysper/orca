@@ -19,17 +19,38 @@ export type SelectFlatBotSidebarOptions = {
   activeChatId?: string | null
 }
 
-/** Whether a chat has any real conversation content or worker activity. */
-export function isFlatBotChatNonEmpty(chat: BotChatTreeChat): boolean {
+export type SingleFlatBotChatDirectWorkspaces<T> = {
+  chatId: string
+  workspaces: T[]
+  paging: BotSidebarChatView<T>['paging']
+  steps: number
+}
+
+function isGenericUntitledTitle(title: string): boolean {
+  const normalized = title.trim().toLowerCase()
   return (
-    chat.lastActiveAt > 0 ||
+    normalized === '' ||
+    normalized === DEFAULT_NEW_CHAT_TITLE.toLowerCase() ||
+    normalized === HOME_CHAT_TITLE.toLowerCase() ||
+    normalized === '(untitled)' ||
+    normalized === 'untitled'
+  )
+}
+
+/** Whether a chat has real conversation content or worker activity.
+ *  Ghost untitled chats with lastActiveAt > 0 but no title, preview, or activity are treated as empty. */
+export function isFlatBotChatNonEmpty(chat: BotChatTreeChat): boolean {
+  if (
     Boolean(chat.preview?.trim()) ||
     chat.runningTotal > 0 ||
     chat.finishedTotal > 0 ||
     chat.live !== 'idle' ||
     chat.unread ||
     Boolean(chat.turnDone)
-  )
+  ) {
+    return true
+  }
+  return chat.lastActiveAt > 0 && !isGenericUntitledTitle(chat.title)
 }
 
 function flatChatWaitsOnOwner(chat: BotChatTreeChat): boolean {
@@ -117,7 +138,7 @@ export function resolveFlatBotChatTitle(
   return fallback
 }
 
-/** Suppresses the sub-row list whenever there are <= 1 visible active chats and no workers or stray workspaces. */
+/** Suppresses the sub-row list when there are <= 1 visible active chats and no workers or stray workspaces. */
 export function shouldSuppressFlatBotSidebarList<T>(
   views: readonly BotSidebarChatView<T>[],
   stray: readonly T[]
@@ -135,7 +156,35 @@ export function shouldSuppressFlatBotSidebarList<T>(
   return false
 }
 
-/** Builds the sidebar tree for flat bot chats, preserving flat ordering and original chat metadata. */
+/** When a bot has only 1 visible active chat (and no older chats), suppresses the redundant chat
+ *  sub-row and lifts its worker workspaces (plus any stray workspaces) directly under the bot row. */
+export function resolveSingleFlatBotChatDirectWorkspaces<T extends BotSidebarWorkspaceLike>(
+  views: readonly BotSidebarChatView<T>[],
+  stray: readonly T[],
+  olderCount: number = 0
+): SingleFlatBotChatDirectWorkspaces<T> | null {
+  if (olderCount > 0 || views.length !== 1) {
+    return null
+  }
+  const only = views[0]
+  const workspaces: T[] = []
+  const seen = new Set<string>()
+  for (const ws of [...only.lines, ...stray]) {
+    if (!seen.has(ws.id)) {
+      seen.add(ws.id)
+      workspaces.push(ws)
+    }
+  }
+  return {
+    chatId: only.chat.chatId,
+    workspaces,
+    paging: only.paging,
+    steps: only.steps
+  }
+}
+
+/** Builds the sidebar tree for flat bot chats, keeping a sole active chat unfolded so its worker
+ *  workspaces can be lifted directly under the bot row without a duplicate chat wrapper. */
 export function buildFlatBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   input: Parameters<typeof buildBotSidebarTree<T>>[0],
   options: SelectFlatBotSidebarOptions = {}
@@ -150,7 +199,9 @@ export function buildFlatBotSidebarTree<T extends BotSidebarWorkspaceLike>(
 
   const tree = buildBotSidebarTree({
     ...input,
-    chats: normalizedChats
+    chats: normalizedChats,
+    // A sole active chat is never rendered as a foldable sub-row; keep its workspaces unfolded.
+    foldOf: selected.length === 1 ? () => 'open' : input.foldOf
   })
 
   const flatChats = tree.chats

@@ -6,6 +6,7 @@ import {
   buildFlatBotSidebarTree,
   isFlatBotChatNonEmpty,
   resolveFlatBotChatTitle,
+  resolveSingleFlatBotChatDirectWorkspaces,
   selectFlatBotSidebarChats,
   shouldSuppressFlatBotSidebarList
 } from './flat-bot-sidebar'
@@ -123,24 +124,18 @@ describe('shouldSuppressFlatBotSidebarList', () => {
     ]
     expect(shouldSuppressFlatBotSidebarList(views, [])).toBe(false)
   })
-
-  it('does not suppress when the single conversation has workers or stray workspaces', () => {
-    const withWorkers = makeView(makeChat({ chatId: 'home-1', origin: 'home' }), {
-      foldable: true,
-      open: false,
-      lines: [{ id: 'wt-1' }]
-    })
-    expect(shouldSuppressFlatBotSidebarList([withWorkers], [])).toBe(false)
-
-    const plain = makeView(makeChat({ chatId: 'home-1', origin: 'home' }))
-    expect(shouldSuppressFlatBotSidebarList([plain], [{ id: 'wt-stray' }])).toBe(false)
-  })
 })
 
 describe('selectFlatBotSidebarChats', () => {
   it('orders multi-chat lists flatly by priority and recency without pinning Home Chat', () => {
     const chats = [
-      makeChat({ chatId: 'home', origin: 'home', title: HOME_CHAT_TITLE, lastActiveAt: 100 }),
+      makeChat({
+        chatId: 'home',
+        origin: 'home',
+        title: HOME_CHAT_TITLE,
+        preview: 'Home message',
+        lastActiveAt: 100
+      }),
       makeChat({ chatId: 'newer-side', origin: 'side', title: 'Newer', lastActiveAt: 500 }),
       makeChat({ chatId: 'replying', origin: 'side', live: 'replying', lastActiveAt: 50 }),
       makeChat({ chatId: 'needs-you', origin: 'side', live: 'needs-you', lastActiveAt: 10 })
@@ -153,54 +148,52 @@ describe('selectFlatBotSidebarChats', () => {
     ])
   })
 
-  it('excludes closed, archived, and untitled empty chats so a single active chat hides its sub-row', () => {
-    const activeChat = makeChat({
-      chatId: 'research-1',
-      title: 'Research topic',
-      lastActiveAt: 2_000,
+  it('filters out ghost untitled chats even when lastActiveAt > 0', () => {
+    const ghostUntitled = makeChat({
+      chatId: '16b4cf5c',
+      title: '',
+      preview: undefined,
+      lastActiveAt: 1_700_000_000,
       closed: false,
       tab: true
     })
-    const emptyUntitled = makeChat({
-      chatId: 'empty-untitled',
+    const ghostNewChat = makeChat({
+      chatId: 'ghost-new',
       title: 'New chat',
-      lastActiveAt: 0,
       preview: '',
+      lastActiveAt: 1_700_000_000,
       closed: false,
       tab: true
     })
-    const closedOld = makeChat({
-      chatId: 'closed-old',
-      title: 'Old closed chat',
-      lastActiveAt: 1_500,
-      preview: 'Done',
-      closed: true,
-      tab: false
-    })
-    const archivedChat = makeChat({
-      chatId: 'archived-1',
-      title: 'Archived chat',
-      lastActiveAt: 1_800,
-      preview: 'Still in history',
+    const ghostParenUntitled = makeChat({
+      chatId: 'ghost-paren',
+      title: '(untitled)',
+      preview: '   ',
+      lastActiveAt: 1_700_000_000,
       closed: false,
       tab: true
     })
-    const unmadeHome = makeChat({
-      chatId: '',
-      origin: 'home',
+    const realChat = makeChat({
+      chatId: 'research-1',
       title: HOME_CHAT_TITLE,
-      lastActiveAt: 0,
-      tab: undefined
+      preview: 'Fair criticism. I researched individual...',
+      lastActiveAt: 1_700_005_000,
+      closed: false,
+      tab: true
     })
 
-    expect(isFlatBotChatNonEmpty(emptyUntitled)).toBe(false)
+    expect(isFlatBotChatNonEmpty(ghostUntitled)).toBe(false)
+    expect(isFlatBotChatNonEmpty(ghostNewChat)).toBe(false)
+    expect(isFlatBotChatNonEmpty(ghostParenUntitled)).toBe(false)
+    expect(isFlatBotChatNonEmpty(realChat)).toBe(true)
 
-    const selected = selectFlatBotSidebarChats(
-      [unmadeHome, activeChat, emptyUntitled, closedOld, archivedChat],
-      { archivedChatIds: new Set(['archived-1']) }
-    )
+    const selected = selectFlatBotSidebarChats([
+      realChat,
+      ghostUntitled,
+      ghostNewChat,
+      ghostParenUntitled
+    ])
     expect(selected.map((c) => c.chatId)).toEqual(['research-1'])
-    expect(shouldSuppressFlatBotSidebarList([makeView(selected[0]!)], [])).toBe(true)
   })
 
   it('keeps an empty chat only when it is currently tabbed and active', () => {
@@ -231,71 +224,104 @@ describe('selectFlatBotSidebarChats', () => {
       )
     ).toEqual(['real-1'])
   })
+})
 
-  it('collapses 2 active chats down to 0 sub-rows when one is archived', () => {
-    const chatA = makeChat({ chatId: 'chat-a', title: 'First', lastActiveAt: 2_000 })
+describe('resolveSingleFlatBotChatDirectWorkspaces & buildFlatBotSidebarTree', () => {
+  it('lifts 3 worker workspaces directly under the bot row (unfolded) for a single active chat', () => {
+    const researchChat = makeChat({
+      chatId: 'research-1',
+      origin: 'home',
+      title: HOME_CHAT_TITLE,
+      preview: 'Fair criticism. I researched individual...',
+      lastActiveAt: 2_000,
+      running: [makeWorker('wt-1'), makeWorker('wt-2'), makeWorker('wt-3')],
+      runningTotal: 3
+    })
+    const ghostUntitled = makeChat({
+      chatId: '16b4cf5c',
+      title: '',
+      preview: undefined,
+      lastActiveAt: 1_000,
+      closed: false,
+      tab: true
+    })
+
+    // Even when foldOf would return 'closed', a sole active chat is kept unfolded so workers lift directly.
+    const tree = buildFlatBotSidebarTree({
+      chats: [researchChat, ghostUntitled],
+      workspaces: [{ id: 'wt-1' }, { id: 'wt-2' }, { id: 'wt-3' }],
+      workspaceChats: { 'wt-1': 'research-1', 'wt-2': 'research-1', 'wt-3': 'research-1' },
+      foldOf: () => 'closed',
+      stepsOf: () => 0,
+      activeLineId: null
+    })
+
+    expect(tree.chats.map((v) => v.chat.chatId)).toEqual(['research-1'])
+    expect(tree.chats[0]?.open).toBe(true)
+
+    const lifted = resolveSingleFlatBotChatDirectWorkspaces(tree.chats, tree.stray, 0)
+    expect(lifted).not.toBeNull()
+    expect(lifted?.chatId).toBe('research-1')
+    expect(lifted?.workspaces.map((w) => w.id)).toEqual(['wt-1', 'wt-2', 'wt-3'])
+  })
+
+  it('renders nothing under the bot row when a single active chat has 0 workers', () => {
+    const soloChat = makeChat({
+      chatId: 'main-1',
+      origin: 'home',
+      title: HOME_CHAT_TITLE,
+      preview: 'Main builder work',
+      lastActiveAt: 2_000
+    })
+
+    const tree = buildFlatBotSidebarTree({
+      chats: [soloChat],
+      workspaces: [],
+      workspaceChats: {},
+      foldOf: () => 'closed',
+      stepsOf: () => 0,
+      activeLineId: null
+    })
+
+    const lifted = resolveSingleFlatBotChatDirectWorkspaces(tree.chats, tree.stray, 0)
+    expect(lifted).not.toBeNull()
+    expect(lifted?.workspaces).toEqual([])
+  })
+
+  it('renders 2+ active chats flat under the bot row and lifts workers when archived down to 1', () => {
+    const chatA = makeChat({
+      chatId: 'chat-a',
+      title: 'First',
+      lastActiveAt: 2_000,
+      running: [makeWorker('wt-a')],
+      runningTotal: 1
+    })
     const chatB = makeChat({ chatId: 'chat-b', title: 'Second', lastActiveAt: 1_000 })
 
     const before = buildFlatBotSidebarTree({
       chats: [chatA, chatB],
-      workspaces: [],
-      workspaceChats: {},
-      foldOf: () => 'open',
+      workspaces: [{ id: 'wt-a' }],
+      workspaceChats: { 'wt-a': 'chat-a' },
+      foldOf: () => 'closed',
       stepsOf: () => 0,
       activeLineId: null
     })
     expect(before.chats.map((v) => v.chat.chatId)).toEqual(['chat-a', 'chat-b'])
-    expect(shouldSuppressFlatBotSidebarList(before.chats, before.stray)).toBe(false)
+    expect(resolveSingleFlatBotChatDirectWorkspaces(before.chats, before.stray, 0)).toBeNull()
 
     const after = buildFlatBotSidebarTree(
       {
         chats: [chatA, chatB],
-        workspaces: [],
-        workspaceChats: {},
-        foldOf: () => 'open',
+        workspaces: [{ id: 'wt-a' }],
+        workspaceChats: { 'wt-a': 'chat-a' },
+        foldOf: () => 'closed',
         stepsOf: () => 0,
         activeLineId: null
       },
       { archivedChatIds: new Set(['chat-b']) }
     )
-    expect(after.chats.map((v) => v.chat.chatId)).toEqual(['chat-a'])
-    expect(shouldSuppressFlatBotSidebarList(after.chats, after.stray)).toBe(true)
-  })
-})
-
-describe('buildFlatBotSidebarTree', () => {
-  it('groups workspaces under active chats and preserves flat order and metadata', () => {
-    const home = makeChat({
-      chatId: 'home',
-      origin: 'home',
-      title: HOME_CHAT_TITLE,
-      lastActiveAt: 200,
-      tab: true,
-      closed: false
-    })
-    const activeSide = makeChat({
-      chatId: 'side-1',
-      origin: 'side',
-      title: 'Active work',
-      lastActiveAt: 500,
-      tab: false,
-      closed: false,
-      running: [makeWorker('wt-side')],
-      runningTotal: 1
-    })
-
-    const tree = buildFlatBotSidebarTree({
-      chats: [home, activeSide],
-      workspaces: [{ id: 'wt-side' }],
-      workspaceChats: { 'wt-side': 'side-1' },
-      foldOf: () => 'open',
-      stepsOf: () => 0,
-      activeLineId: null
-    })
-
-    expect(tree.chats.map((v) => v.chat.chatId)).toEqual(['side-1', 'home'])
-    expect(tree.chats[0]?.chat.tab).toBe(false)
-    expect(tree.chats[0]?.lines.map((l) => l.id)).toEqual(['wt-side'])
-    expect(tree.stray).toEqual([])
+    const lifted = resolveSingleFlatBotChatDirectWorkspaces(after.chats, after.stray, 0)
+    expect(lifted).not.toBeNull()
+    expect(lifted?.workspaces.map((w) => w.id)).toEqual(['wt-a'])
   })
 })

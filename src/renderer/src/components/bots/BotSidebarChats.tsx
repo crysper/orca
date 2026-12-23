@@ -14,6 +14,7 @@ import {
 } from '../../../../shared/bots/bot-sidebar-tree'
 import {
   resolveFlatBotChatTitle,
+  resolveSingleFlatBotChatDirectWorkspaces,
   shouldSuppressFlatBotSidebarList
 } from '../../../../shared/fork/flat-bot-sidebar'
 import type { Worktree } from '../../../../shared/worktree/types'
@@ -21,6 +22,7 @@ import { useBotWorkerLines, type BotWorkerLines } from './use-bot-worker-lines'
 import { useBotChatLabel } from './BotChatOriginIcon'
 import { FlatBotChatStatusDot } from '../fork/FlatBotChatStatusDot'
 import { FlatBotChatRowActions } from '../fork/FlatBotChatRowActions'
+import { FlatBotSingleChatWorkspaces } from '../fork/FlatBotSingleChatWorkspaces'
 import { archiveBotChat, unarchiveBotChat } from '../fork/archived-bot-chats'
 import { useFlatBotSidebarView } from '../fork/use-flat-bot-sidebar-view'
 import { BotChatPaging, botChatTrailingText, useBotChatPress } from './BotChatRowControls'
@@ -174,12 +176,18 @@ export function BotSidebarChats({
     }
   }, [older.length, holdRef])
   const entryKey = botSidebarEntryKey(bot)
+  const singleChatLift = useMemo(
+    () => resolveSingleFlatBotChatDirectWorkspaces(view.chats, view.stray, older.length),
+    [view.chats, view.stray, older.length]
+  )
   const visibleRootWorkers = useMemo(
     () =>
       onShortcutWorkersChange
-        ? [...recent.flatMap((chatView) => (chatView.open ? chatView.lines : [])), ...view.stray]
+        ? singleChatLift
+          ? singleChatLift.workspaces
+          : [...recent.flatMap((chatView) => (chatView.open ? chatView.lines : [])), ...view.stray]
         : null,
-    [onShortcutWorkersChange, recent, view.stray]
+    [onShortcutWorkersChange, singleChatLift, recent, view.stray]
   )
   useBotExpandedShortcutWorkersReport(
     onShortcutWorkersChange,
@@ -226,6 +234,19 @@ export function BotSidebarChats({
       : []),
     ...(older.length > 0 && showOlder ? older.map((chatView) => chatRow(chatView, true)) : [])
   ]
+
+  if (singleChatLift) {
+    return (
+      <FlatBotSingleChatWorkspaces
+        hostId={bot.hostId}
+        lifted={singleChatLift}
+        workerLines={workerLines}
+        lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
+        onStep={onStep}
+        onOpen={onOpen}
+      />
+    )
+  }
 
   if (
     (rows.length === 0 && view.stray.length === 0) ||
