@@ -44,6 +44,7 @@ import { BotShareMark, useBotShareLine } from './sharing/BotShareMark'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from './team-share/use-bot-panel-sharing'
+import { BotSidebarNewChatButton } from '../fork/BotSidebarNewChatButton'
 
 type BotRowFold = {
   folded: boolean
@@ -190,6 +191,7 @@ export function BotRow({
         lineHasButton={showsUpNext}
         mark={isMarker ? null : mark}
         fold={fold ? { open: !fold.folded, name: bot.name, onToggle: fold.onToggle } : null}
+        quickAction={!isMarker && !offline ? <BotSidebarNewChatButton bot={bot} /> : null}
         hoverDetails={(keyboardFocus) => (
           <BotHoverDetails
             bot={bot}

@@ -9,17 +9,22 @@ import type { Bot } from '../../../../shared/bot-types'
 import { botChatFoldKey } from '../../../../shared/bots/bot-chat-tree'
 import {
   botLiveWorkspaceIds,
-  botSidebarListedChats,
   type BotLineLive
 } from '../../../../shared/bots/bot-sidebar-chat-groups'
 import {
   botSidebarWorkerPagingLabel,
-  buildBotSidebarTree,
   type BotSidebarChatView
 } from '../../../../shared/bots/bot-sidebar-tree'
+import {
+  buildFlatBotSidebarTree,
+  resolveFlatBotChatTitle,
+  selectFlatBotSidebarChats,
+  shouldSuppressFlatBotSidebarList
+} from '../../../../shared/fork/flat-bot-sidebar'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { useBotWorkerLines, type BotWorkerLines } from './use-bot-worker-lines'
-import { BotChatStatusSlot, useBotChatLabel } from './BotChatOriginIcon'
+import { useBotChatLabel } from './BotChatOriginIcon'
+import { FlatBotChatStatusDot } from '../fork/FlatBotChatStatusDot'
 import { BotChatPaging, botChatTrailingText, useBotChatPress } from './BotChatRowControls'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
 import type { BotChatTree } from './use-bot-chat-tree'
@@ -83,7 +88,7 @@ export function BotSidebarChats({
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
   // Only the chats it lists, keyed once per chat list, not on every store write the selector runs for.
-  const listed = useMemo(() => botSidebarListedChats(chats), [chats])
+  const listed = useMemo(() => selectFlatBotSidebarChats(chats), [chats])
   const foldKeys = useMemo(
     () => listed.map((chat) => botChatFoldKey(bot.hostId, bot.id, chat.chatId)),
     [listed, bot.hostId, bot.id]
@@ -95,7 +100,7 @@ export function BotSidebarChats({
   const { hostId } = bot
   const view = useMemo(() => {
     const foldById = new Map(listed.map((chat, index) => [chat.chatId, folds[index]]))
-    return buildBotSidebarTree({
+    return buildFlatBotSidebarTree({
       chats,
       workspaces,
       workspaceChats,
@@ -249,7 +254,10 @@ export function BotSidebarChats({
     ...(older.length > 0 && showOlder ? older.map((chatView) => chatRow(chatView, true)) : [])
   ]
 
-  if (rows.length === 0 && view.stray.length === 0) {
+  if (
+    (rows.length === 0 && view.stray.length === 0) ||
+    shouldSuppressFlatBotSidebarList(view.chats, view.stray)
+  ) {
     return null
   }
 
@@ -312,7 +320,7 @@ function BotSidebarChat({
   const t = useTranslate()
   const { chat, foldable, open, lines, paging, steps } = view
   const { toggle, highlight } = useBotChatPress(bot, chat.chatId)
-  const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
+  const title = resolveFlatBotChatTitle(chat, t('bots.chats.newChat', 'New chat'))
   const label = useBotChatLabel(chat, title)
   const trailing = botChatTrailingText(t, view.trailing, intlLocale)
   // A press only switches to the chat; only the chevron shows or hides its workers. Pressed while
@@ -324,7 +332,7 @@ function BotSidebarChat({
     if (active) {
       highlight()
     }
-    if (chat.origin === 'home') {
+    if (chat.origin === 'home' && !chat.closed) {
       void openBotHomeTab(bot)
     } else {
       openBotSession(bot, chat.chatId)
@@ -349,9 +357,9 @@ function BotSidebarChat({
           tabIndex={0}
           aria-expanded={foldable ? open : undefined}
           className={cn(
-            'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
+            'group/bot-chat flex h-6.5 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1.5 text-xs text-muted-foreground outline-none transition-colors hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50',
             BOT_ROW_END_CLASS_NAME.line,
-            active && 'bg-sidebar-accent'
+            active && 'bg-sidebar-accent text-foreground'
           )}
           onClick={pressRow}
           onKeyDown={(event) => {
@@ -361,7 +369,7 @@ function BotSidebarChat({
             }
           }}
         >
-          <BotChatStatusSlot chat={chat} />
+          <FlatBotChatStatusDot chat={chat} />
           <BotRowText
             value={trailing}
             fold={foldable ? { open, name: title, onToggle: () => toggle(open) } : null}
@@ -379,8 +387,8 @@ function BotSidebarChat({
           >
             <span
               className={cn(
-                'min-w-0 truncate text-foreground',
-                (chat.unread || active) && 'font-semibold'
+                'min-w-0 truncate',
+                active || chat.unread ? 'font-medium text-foreground' : 'text-foreground/85'
               )}
             >
               {title}

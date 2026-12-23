@@ -64,6 +64,8 @@ export type BotSidebarRowProps = {
   mark?: BotRowMark | null
   /** Set for a row that folds. */
   fold?: BotRowFold | null
+  /** Optional quick action button shown on hover/focus next to the fold chevron. */
+  quickAction?: React.ReactNode
   /** What the hover card shows, rendered only while it is open. */
   hoverDetails: (keyboardFocus: boolean) => React.ReactNode
   /** Optional top-of-menu items (e.g. window actions) rendered before Rename. */
@@ -134,6 +136,7 @@ export function BotSidebarRow({
   lineHasButton = false,
   mark,
   fold = null,
+  quickAction = null,
   hoverDetails,
   menuHeader = null,
   menuItems,
@@ -260,7 +263,8 @@ export function BotSidebarRow({
                           age
                         ),
                         mark: mark === undefined ? ownMark : mark,
-                        fold
+                        fold,
+                        menu: quickAction
                       })}
                 >
                   <WorktreeTitleInlineRename
