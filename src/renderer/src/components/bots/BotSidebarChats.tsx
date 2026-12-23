@@ -1,12 +1,9 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { useShallow } from '@/store/shallow'
 import { AttachedWorktreeCards } from '@/components/sidebar/AttachedWorktreeCards'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
-import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
-import { botChatFoldKey } from '../../../../shared/bots/bot-chat-tree'
 import {
   botLiveWorkspaceIds,
   type BotLineLive
@@ -16,19 +13,20 @@ import {
   type BotSidebarChatView
 } from '../../../../shared/bots/bot-sidebar-tree'
 import {
-  buildFlatBotSidebarTree,
   resolveFlatBotChatTitle,
-  selectFlatBotSidebarChats,
   shouldSuppressFlatBotSidebarList
 } from '../../../../shared/fork/flat-bot-sidebar'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { useBotWorkerLines, type BotWorkerLines } from './use-bot-worker-lines'
 import { useBotChatLabel } from './BotChatOriginIcon'
 import { FlatBotChatStatusDot } from '../fork/FlatBotChatStatusDot'
+import { FlatBotChatRowActions } from '../fork/FlatBotChatRowActions'
+import { archiveBotChat, unarchiveBotChat } from '../fork/archived-bot-chats'
+import { useFlatBotSidebarView } from '../fork/use-flat-bot-sidebar-view'
 import { BotChatPaging, botChatTrailingText, useBotChatPress } from './BotChatRowControls'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
 import type { BotChatTree } from './use-bot-chat-tree'
-import { BotChatContextMenu, BotChatMoreButton, botChatHasMenu } from './BotChatRowMenu'
+import { BotChatContextMenu } from './BotChatRowMenu'
 import { openBotSession } from './bot-session-open'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import {
@@ -86,43 +84,19 @@ export function BotSidebarChats({
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
-  // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
-  // Only the chats it lists, keyed once per chat list, not on every store write the selector runs for.
-  const listed = useMemo(() => selectFlatBotSidebarChats(chats), [chats])
-  const foldKeys = useMemo(
-    () => listed.map((chat) => botChatFoldKey(bot.hostId, bot.id, chat.chatId)),
-    [listed, bot.hostId, bot.id]
-  )
-  const folds = useAppStoreFields(
-    ['botChatFolds'],
-    useShallow((s) => foldKeys.map((key) => s.botChatFolds[key]))
-  )
+  const front = useBotHomeFrontTab(bot.folderWorkspaceId)
   const { hostId } = bot
-  const view = useMemo(() => {
-    const foldById = new Map(listed.map((chat, index) => [chat.chatId, folds[index]]))
-    return buildFlatBotSidebarTree({
-      chats,
-      workspaces,
-      workspaceChats,
-      workspaceChatsByHost: byHost,
-      botHostId: hostId,
-      foldOf: (chatId) => foldById.get(chatId),
-      stepsOf: (chatId) => steps[chatId] ?? 0,
-      activeLine,
-      lineLive
-    })
-  }, [
+  const view = useFlatBotSidebarView({
+    bot,
     chats,
-    listed,
-    workspaceChats,
-    byHost,
-    hostId,
     workspaces,
-    folds,
+    workspaceChats,
+    workspaceChatsByHost: byHost,
     steps,
     activeLine,
-    lineLive
-  ])
+    lineLive,
+    frontChatId: front?.entityId ?? null
+  })
   // A reveal of a worker line under a folded chat opens that chat, once per request.
   const reveal = useBotsRevealRequest(botSidebarEntryKey(bot))
   const revealWorker = reveal?.target.hostDown ? undefined : reveal?.target.worker
@@ -135,7 +109,6 @@ export function BotSidebarChats({
     }
   }, [revealNonce, foldedHolder, setBotChatFold, bot.hostId, bot.id])
   const { held, ref: holdRef, handlers: holdHandlers } = useListHold()
-  const front = useBotHomeFrontTab(bot.folderWorkspaceId)
   // The older chat whose row (or portaled menu, through React's tree) holds focus, so Hide can take
   // focus first; checked against the chats listed as older now, so a row that lifted out never counts.
   const focusedOlderChat = useRef<string | null>(null)
@@ -329,6 +302,7 @@ function BotSidebarChat({
     if (event.detail > 1 || event.repeat) {
       return
     }
+    unarchiveBotChat(bot.hostId, bot.id, chat.chatId)
     if (active) {
       highlight()
     }
@@ -338,6 +312,9 @@ function BotSidebarChat({
       openBotSession(bot, chat.chatId)
     }
   }
+  const handleArchive = useCallback(() => {
+    archiveBotChat(bot, chat)
+  }, [bot, chat])
 
   return (
     <div
@@ -346,7 +323,12 @@ function BotSidebarChat({
       onFocus={folded ? () => onOlderFocus(chat.chatId) : undefined}
       onBlur={folded ? () => onOlderFocus(null) : undefined}
     >
-      <BotChatContextMenu bot={bot} chat={chat} onOpen={() => pressRow({ detail: 1 })}>
+      <BotChatContextMenu
+        bot={bot}
+        chat={chat}
+        onOpen={() => pressRow({ detail: 1 })}
+        onArchive={chat.chatId ? handleArchive : undefined}
+      >
         {/* Its label names the slot's kind and state. */}
         <div
           role="button"
@@ -374,15 +356,13 @@ function BotSidebarChat({
             value={trailing}
             fold={foldable ? { open, name: title, onToggle: () => toggle(open) } : null}
             menu={
-              botChatHasMenu(chat) ? (
-                <BotChatMoreButton
-                  bot={bot}
-                  chat={chat}
-                  onOpen={() => pressRow({ detail: 1 })}
-                  // The line shows it, with the chevron.
-                  className={cn('opacity-100', !foldable && '-mr-1.25')}
-                />
-              ) : null
+              <FlatBotChatRowActions
+                bot={bot}
+                chat={chat}
+                foldable={foldable}
+                onOpen={() => pressRow({ detail: 1 })}
+                onArchive={handleArchive}
+              />
             }
           >
             <span

@@ -2,7 +2,7 @@
 // Open, then Delete chat (stopping it when it runs), off with the reason while it can't go. The live
 // Home, where the agent's mail and connectors land, has no Delete.
 import type React from 'react'
-import { ArrowUpRight, Ellipsis, Trash2 } from 'lucide-react'
+import { Archive, ArrowUpRight, Ellipsis, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -27,6 +27,7 @@ import {
 } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
 import type { Bot } from '../../../../shared/bot-types'
 import { botChatOffersDelete, type BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
+import { archiveBotChat } from '../fork/archived-bot-chats'
 
 type MenuKind = 'dropdown' | 'context'
 
@@ -34,12 +35,14 @@ function BotChatMenuItems({
   bot,
   chat,
   kind,
-  onOpen
+  onOpen,
+  onArchive
 }: {
   bot: Bot
   chat: BotChatTreeChat
   kind: MenuKind
   onOpen: () => void
+  onArchive?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const deleteChat = useDeleteOrcaChat()
@@ -47,12 +50,19 @@ function BotChatMenuItems({
   const Item = kind === 'context' ? ContextMenuItem : DropdownMenuItem
   const Separator = kind === 'context' ? ContextMenuSeparator : DropdownMenuSeparator
   const label = t('bots.chats.delete', 'Delete chat')
+  const handleArchive = onArchive ?? (chat.chatId ? () => archiveBotChat(bot, chat) : null)
   return (
     <>
       <Item onSelect={onOpen}>
         <ArrowUpRight className="size-3.5" />
         {t('bots.chats.open', 'Open')}
       </Item>
+      {handleArchive ? (
+        <Item onSelect={handleArchive}>
+          <Archive className="size-3.5" />
+          {t('bots.chats.archive', 'Archive chat')}
+        </Item>
+      ) : null}
       {botChatOffersDelete(chat) ? (
         <>
           <Separator />
@@ -105,11 +115,13 @@ export function BotChatContextMenu({
   bot,
   chat,
   onOpen,
+  onArchive,
   children
 }: {
   bot: Bot
   chat: BotChatTreeChat
   onOpen: () => void
+  onArchive?: () => void
   children: React.ReactElement
 }): React.JSX.Element {
   if (!botChatHasMenu(chat)) {
@@ -119,7 +131,13 @@ export function BotChatContextMenu({
     <ContextMenu>
       <ContextMenuTrigger asChild>{children}</ContextMenuTrigger>
       <ContextMenuContent className="w-44">
-        <BotChatMenuItems bot={bot} chat={chat} kind="context" onOpen={onOpen} />
+        <BotChatMenuItems
+          bot={bot}
+          chat={chat}
+          kind="context"
+          onOpen={onOpen}
+          onArchive={onArchive}
+        />
       </ContextMenuContent>
     </ContextMenu>
   )
@@ -130,11 +148,13 @@ export function BotChatMoreButton({
   bot,
   chat,
   onOpen,
+  onArchive,
   className
 }: {
   bot: Bot
   chat: BotChatTreeChat
   onOpen: () => void
+  onArchive?: () => void
   className?: string
 }): React.JSX.Element | null {
   const t = useTranslate()
@@ -172,7 +192,13 @@ export function BotChatMoreButton({
         onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.stopPropagation()}
       >
-        <BotChatMenuItems bot={bot} chat={chat} kind="dropdown" onOpen={onOpen} />
+        <BotChatMenuItems
+          bot={bot}
+          chat={chat}
+          kind="dropdown"
+          onOpen={onOpen}
+          onArchive={onArchive}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   )

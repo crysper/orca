@@ -4,7 +4,6 @@ import { HOME_CHAT_TITLE } from '../bots/bot-chat-tree-homes'
 import type { BotSidebarChatView } from '../bots/bot-sidebar-tree'
 import {
   buildFlatBotSidebarTree,
-  FLAT_BOT_SIDEBAR_PREVIOUS_CHAT_CAP,
   isFlatBotChatNonEmpty,
   resolveFlatBotChatTitle,
   selectFlatBotSidebarChats,
@@ -111,7 +110,8 @@ describe('resolveFlatBotChatTitle', () => {
 })
 
 describe('shouldSuppressFlatBotSidebarList', () => {
-  it('suppresses the sub-row when there is only 1 conversation with no workers or stray lines', () => {
+  it('suppresses the sub-row when there are 0 or 1 visible active chats with no workers or stray lines', () => {
+    expect(shouldSuppressFlatBotSidebarList([], [])).toBe(true)
     const only = makeView(makeChat({ chatId: 'home-1', origin: 'home', title: HOME_CHAT_TITLE }))
     expect(shouldSuppressFlatBotSidebarList([only], [])).toBe(true)
   })
@@ -153,41 +153,37 @@ describe('selectFlatBotSidebarChats', () => {
     ])
   })
 
-  it('retains non-empty closed and untabbed previous chats up to the cap', () => {
-    const open = makeChat({ chatId: 'current', lastActiveAt: 10_000, tab: true, closed: false })
-    const previous = Array.from({ length: FLAT_BOT_SIDEBAR_PREVIOUS_CHAT_CAP + 4 }, (_, i) =>
-      makeChat({
-        chatId: `prev-${i}`,
-        lastActiveAt: 1_000 + i * 100,
-        tab: false,
-        closed: i % 2 === 0,
-        preview: `Previous message ${i}`
-      })
-    )
-    const selected = selectFlatBotSidebarChats([open, ...previous])
-    expect(selected).toHaveLength(1 + FLAT_BOT_SIDEBAR_PREVIOUS_CHAT_CAP)
-    expect(selected[0]?.chatId).toBe('current')
-    // Newest 12 previous chats are kept (prev-15 down to prev-4); oldest 4 (prev-0..3) are dropped.
-    expect(selected.map((c) => c.chatId)).toContain('prev-15')
-    expect(selected.map((c) => c.chatId)).toContain('prev-4')
-    expect(selected.map((c) => c.chatId)).not.toContain('prev-3')
-    expect(selected.map((c) => c.chatId)).not.toContain('prev-0')
-  })
-
-  it('filters out empty unstarted closed/untabbed chats and empty unmade Home placeholders', () => {
-    const emptyClosed = makeChat({
-      chatId: 'empty-closed',
-      lastActiveAt: 0,
-      preview: undefined,
-      closed: true,
-      tab: false
+  it('excludes closed, archived, and untitled empty chats so a single active chat hides its sub-row', () => {
+    const activeChat = makeChat({
+      chatId: 'research-1',
+      title: 'Research topic',
+      lastActiveAt: 2_000,
+      closed: false,
+      tab: true
     })
-    const emptyUntabbed = makeChat({
-      chatId: 'empty-untabbed',
+    const emptyUntitled = makeChat({
+      chatId: 'empty-untitled',
+      title: 'New chat',
       lastActiveAt: 0,
       preview: '',
       closed: false,
+      tab: true
+    })
+    const closedOld = makeChat({
+      chatId: 'closed-old',
+      title: 'Old closed chat',
+      lastActiveAt: 1_500,
+      preview: 'Done',
+      closed: true,
       tab: false
+    })
+    const archivedChat = makeChat({
+      chatId: 'archived-1',
+      title: 'Archived chat',
+      lastActiveAt: 1_800,
+      preview: 'Still in history',
+      closed: false,
+      tab: true
     })
     const unmadeHome = makeChat({
       chatId: '',
@@ -196,48 +192,79 @@ describe('selectFlatBotSidebarChats', () => {
       lastActiveAt: 0,
       tab: undefined
     })
-    const freshOpenTab = makeChat({
+
+    expect(isFlatBotChatNonEmpty(emptyUntitled)).toBe(false)
+
+    const selected = selectFlatBotSidebarChats(
+      [unmadeHome, activeChat, emptyUntitled, closedOld, archivedChat],
+      { archivedChatIds: new Set(['archived-1']) }
+    )
+    expect(selected.map((c) => c.chatId)).toEqual(['research-1'])
+    expect(shouldSuppressFlatBotSidebarList([makeView(selected[0]!)], [])).toBe(true)
+  })
+
+  it('keeps an empty chat only when it is currently tabbed and active', () => {
+    const activeChat = makeChat({
+      chatId: 'real-1',
+      title: 'Investigate bug',
+      lastActiveAt: 2_000,
+      closed: false,
+      tab: true
+    })
+    const freshFocusedTab = makeChat({
       chatId: 'fresh-tab',
       title: 'New chat',
       lastActiveAt: 0,
       tab: true,
       closed: false
     })
-    const realChat = makeChat({
-      chatId: 'real-1',
-      title: 'Investigate bug',
-      lastActiveAt: 2_000,
-      tab: false,
-      closed: false
-    })
 
-    expect(isFlatBotChatNonEmpty(emptyClosed)).toBe(false)
-    expect(isFlatBotChatNonEmpty(emptyUntabbed)).toBe(false)
+    expect(
+      selectFlatBotSidebarChats([activeChat, freshFocusedTab], { activeChatId: 'fresh-tab' }).map(
+        (c) => c.chatId
+      )
+    ).toEqual(['fresh-tab', 'real-1'])
 
-    const selected = selectFlatBotSidebarChats([
-      unmadeHome,
-      emptyClosed,
-      emptyUntabbed,
-      realChat,
-      freshOpenTab
-    ])
-    expect(selected.map((c) => c.chatId)).toEqual(['fresh-tab', 'real-1'])
+    expect(
+      selectFlatBotSidebarChats([activeChat, freshFocusedTab], { activeChatId: 'real-1' }).map(
+        (c) => c.chatId
+      )
+    ).toEqual(['real-1'])
   })
 
-  it('keeps an unmade Home placeholder when it is the bot’s sole chat', () => {
-    const unmadeHome = makeChat({
-      chatId: '',
-      origin: 'home',
-      title: HOME_CHAT_TITLE,
-      lastActiveAt: 0,
-      tab: undefined
+  it('collapses 2 active chats down to 0 sub-rows when one is archived', () => {
+    const chatA = makeChat({ chatId: 'chat-a', title: 'First', lastActiveAt: 2_000 })
+    const chatB = makeChat({ chatId: 'chat-b', title: 'Second', lastActiveAt: 1_000 })
+
+    const before = buildFlatBotSidebarTree({
+      chats: [chatA, chatB],
+      workspaces: [],
+      workspaceChats: {},
+      foldOf: () => 'open',
+      stepsOf: () => 0,
+      activeLineId: null
     })
-    expect(selectFlatBotSidebarChats([unmadeHome]).map((c) => c.chatId)).toEqual([''])
+    expect(before.chats.map((v) => v.chat.chatId)).toEqual(['chat-a', 'chat-b'])
+    expect(shouldSuppressFlatBotSidebarList(before.chats, before.stray)).toBe(false)
+
+    const after = buildFlatBotSidebarTree(
+      {
+        chats: [chatA, chatB],
+        workspaces: [],
+        workspaceChats: {},
+        foldOf: () => 'open',
+        stepsOf: () => 0,
+        activeLineId: null
+      },
+      { archivedChatIds: new Set(['chat-b']) }
+    )
+    expect(after.chats.map((v) => v.chat.chatId)).toEqual(['chat-a'])
+    expect(shouldSuppressFlatBotSidebarList(after.chats, after.stray)).toBe(true)
   })
 })
 
 describe('buildFlatBotSidebarTree', () => {
-  it('groups workspaces under retained closed/untabbed chats and preserves flat order and metadata', () => {
+  it('groups workspaces under active chats and preserves flat order and metadata', () => {
     const home = makeChat({
       chatId: 'home',
       origin: 'home',
@@ -246,30 +273,29 @@ describe('buildFlatBotSidebarTree', () => {
       tab: true,
       closed: false
     })
-    const replaced = makeChat({
-      chatId: 'replaced-1',
+    const activeSide = makeChat({
+      chatId: 'side-1',
       origin: 'side',
-      title: 'Previous work',
+      title: 'Active work',
       lastActiveAt: 500,
       tab: false,
-      closed: true,
-      running: [makeWorker('wt-prev')],
+      closed: false,
+      running: [makeWorker('wt-side')],
       runningTotal: 1
     })
 
     const tree = buildFlatBotSidebarTree({
-      chats: [home, replaced],
-      workspaces: [{ id: 'wt-prev' }],
-      workspaceChats: { 'wt-prev': 'replaced-1' },
+      chats: [home, activeSide],
+      workspaces: [{ id: 'wt-side' }],
+      workspaceChats: { 'wt-side': 'side-1' },
       foldOf: () => 'open',
       stepsOf: () => 0,
       activeLineId: null
     })
 
-    expect(tree.chats.map((v) => v.chat.chatId)).toEqual(['replaced-1', 'home'])
-    expect(tree.chats[0]?.chat.closed).toBe(true)
+    expect(tree.chats.map((v) => v.chat.chatId)).toEqual(['side-1', 'home'])
     expect(tree.chats[0]?.chat.tab).toBe(false)
-    expect(tree.chats[0]?.lines.map((l) => l.id)).toEqual(['wt-prev'])
+    expect(tree.chats[0]?.lines.map((l) => l.id)).toEqual(['wt-side'])
     expect(tree.stray).toEqual([])
   })
 })

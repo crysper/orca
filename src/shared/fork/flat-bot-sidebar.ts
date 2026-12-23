@@ -12,6 +12,13 @@ export const FLAT_BOT_CHAT_TITLE_MAX_LEN = 60
 
 const DEFAULT_NEW_CHAT_TITLE = 'New chat'
 
+export type SelectFlatBotSidebarOptions = {
+  /** Chat IDs locally archived by the user (hidden from active sidebar; preserved in history). */
+  archivedChatIds?: ReadonlySet<string>
+  /** Currently focused chat tab ID in the bot's workspace (keeps an active new tab visible). */
+  activeChatId?: string | null
+}
+
 /** Whether a chat has any real conversation content or worker activity. */
 export function isFlatBotChatNonEmpty(chat: BotChatTreeChat): boolean {
   return (
@@ -50,47 +57,39 @@ function compareFlatBotChats(a: BotChatTreeChat, b: BotChatTreeChat): number {
   )
 }
 
-/** Selects and orders a bot's sidebar chats flatly: open chats plus recent non-empty previous/closed
- *  chats (capped), with empty unstarted chats filtered out and no Home Chat pinning. */
+/** Selects and orders a bot's active sidebar chats flatly:
+ *  - excludes closed chats, archived chats, and empty unmade placeholders
+ *  - excludes untitled/empty chats with no preview/activity unless currently tabbed & active
+ *  - no Home Chat pinning */
 export function selectFlatBotSidebarChats(
   chats: readonly BotChatTreeChat[],
-  previousChatCap: number = FLAT_BOT_SIDEBAR_PREVIOUS_CHAT_CAP
+  options: SelectFlatBotSidebarOptions = {}
 ): BotChatTreeChat[] {
-  const open: BotChatTreeChat[] = []
-  const previous: BotChatTreeChat[] = []
+  const { archivedChatIds, activeChatId = null } = options
+  const active: BotChatTreeChat[] = []
   const seen = new Set<string>()
 
   for (const chat of chats) {
-    if (seen.has(chat.chatId)) {
+    if (!chat.chatId || seen.has(chat.chatId)) {
       continue
     }
     seen.add(chat.chatId)
 
-    const isOpenTab = !chat.closed && chat.tab !== false
-    if (isOpenTab) {
-      // Keep open tabbed chats, or an active/non-empty chat; drop unmade empty placeholders if other chats exist.
-      if (chat.chatId !== '' || chat.tab === true || isFlatBotChatNonEmpty(chat)) {
-        open.push(chat)
-      }
-    } else if (chat.chatId !== '' && !chat.homeOf && isFlatBotChatNonEmpty(chat)) {
-      previous.push(chat)
+    if (chat.closed || archivedChatIds?.has(chat.chatId)) {
+      continue
     }
+
+    const nonEmpty = isFlatBotChatNonEmpty(chat)
+    const isActiveFocusedTab =
+      chat.tab === true && activeChatId !== null && chat.chatId === activeChatId
+    if (!nonEmpty && !isActiveFocusedTab) {
+      continue
+    }
+
+    active.push(chat)
   }
 
-  previous.sort(
-    (a, b) =>
-      b.lastActiveAt - a.lastActiveAt || (a.chatId < b.chatId ? -1 : a.chatId > b.chatId ? 1 : 0)
-  )
-  const retainedPrevious = previous.slice(0, Math.max(0, previousChatCap))
-  const combined = [...open, ...retainedPrevious]
-
-  // Preserve an unmade Home placeholder only when the bot has no other chats at all.
-  if (combined.length === 0) {
-    const placeholder = chats.find((chat) => !chat.closed && chat.origin === 'home')
-    return placeholder ? [placeholder] : []
-  }
-
-  return combined.sort(compareFlatBotChats)
+  return active.sort(compareFlatBotChats)
 }
 
 /** Derives a clean sidebar title without ever showing the hardcoded "Home Chat" label. */
@@ -118,28 +117,33 @@ export function resolveFlatBotChatTitle(
   return fallback
 }
 
-/** Suppresses the sub-row list when there is only 1 conversation and no workers or stray workspaces. */
+/** Suppresses the sub-row list whenever there are <= 1 visible active chats and no workers or stray workspaces. */
 export function shouldSuppressFlatBotSidebarList<T>(
   views: readonly BotSidebarChatView<T>[],
   stray: readonly T[]
 ): boolean {
-  if (views.length !== 1 || stray.length > 0) {
+  if (stray.length > 0) {
     return false
   }
-  const only = views[0]
-  return !only.foldable && only.lines.length === 0
+  if (views.length === 0) {
+    return true
+  }
+  if (views.length === 1) {
+    const only = views[0]
+    return !only.foldable && only.lines.length === 0
+  }
+  return false
 }
 
-/** Builds the sidebar tree for flat bot chats, keeping workspaces grouped under retained previous
- *  chats while restoring original chat metadata and flat ordering. */
+/** Builds the sidebar tree for flat bot chats, preserving flat ordering and original chat metadata. */
 export function buildFlatBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   input: Parameters<typeof buildBotSidebarTree<T>>[0],
-  previousChatCap: number = FLAT_BOT_SIDEBAR_PREVIOUS_CHAT_CAP
+  options: SelectFlatBotSidebarOptions = {}
 ): BotSidebarTree<T> {
-  const selected = selectFlatBotSidebarChats(input.chats, previousChatCap)
+  const selected = selectFlatBotSidebarChats(input.chats, options)
   const selectedById = new Map(selected.map((chat, index) => [chat.chatId, { chat, index }]))
 
-  // Present selected previous chats as open+tabbed so upstream workspace grouping keeps their lines.
+  // Present selected active chats as open+tabbed so upstream workspace grouping keeps their lines.
   const normalizedChats = input.chats.map((chat) =>
     selectedById.has(chat.chatId) ? { ...chat, closed: false, tab: true } : chat
   )

@@ -25,3 +25,4 @@ src/renderer/src/components/fork/NativeChatInlineDecisionCard.test.tsx
 src/main/fork/secret-prompt-service.test.ts
 src/cli/fork/secret-command.test.ts
 src/renderer/src/components/fork/NativeChatSecretCard.test.tsx
+src/renderer/src/components/fork/archived-bot-chats.test.ts
