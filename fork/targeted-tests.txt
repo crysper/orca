@@ -18,3 +18,10 @@ src/shared/bots/bot-sidebar-shared-filter.test.ts
 src/shared/bots/bot-sidebar-tree.test.ts
 src/shared/bots/bot-sidebar-worker-paging.test.ts
 src/shared/sidebar-bots-height.test.ts
+
+# Fork patch tests (PRs #1, #2, #3)
+src/shared/fork/flat-bot-sidebar.test.ts
+src/renderer/src/components/fork/NativeChatInlineDecisionCard.test.tsx
+src/main/fork/secret-prompt-service.test.ts
+src/cli/fork/secret-command.test.ts
+src/renderer/src/components/fork/NativeChatSecretCard.test.tsx
