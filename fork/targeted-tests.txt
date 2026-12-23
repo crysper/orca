@@ -1,0 +1,20 @@
+# Fast targeted Vitest test paths run by fork/build.sh (unless --skip-tests).
+# One repo-relative path per line; blank lines and # comments are ignored.
+# Future fork patches should append their own targeted test files below.
+
+src/main/runtime/push/needs-you-badge-count.test.ts
+src/renderer/src/components/activity/inbox/use-bot-needs-you-items.test.tsx
+src/renderer/src/components/bots/bot-sidebar-attention.test.ts
+src/renderer/src/components/bots/bot-sidebar-folders.test.ts
+src/renderer/src/components/bots/bot-sidebar-open.test.ts
+src/renderer/src/components/bots/bot-sidebar-shared-bot-handoff.test.ts
+src/renderer/src/components/bots/bot-sidebar-virtual-scroll.test.ts
+src/renderer/src/components/bots/use-bot-sidebar-arrangement.test.tsx
+src/shared/bots/bot-needs-you-run-chat.test.ts
+src/shared/bots/bot-sidebar-filters.test.ts
+src/shared/bots/bot-sidebar-older-chats-claims.test.ts
+src/shared/bots/bot-sidebar-older-chats.test.ts
+src/shared/bots/bot-sidebar-shared-filter.test.ts
+src/shared/bots/bot-sidebar-tree.test.ts
+src/shared/bots/bot-sidebar-worker-paging.test.ts
+src/shared/sidebar-bots-height.test.ts
